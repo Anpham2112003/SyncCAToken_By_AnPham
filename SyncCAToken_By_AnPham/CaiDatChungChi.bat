@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 chcp 65001 > nul
 title Cai dat chung chi bao mat cho SyncCAToken
 
@@ -20,7 +20,9 @@ pause
 exit /b 1
 
 :RUN_INSTALL
-echo Dang cai dat chung chi bao mat vao he thong Windows (Trusted Root)...
+echo Dang don chung chi cu (neu co) va cai dat chung chi bao mat HTTPS...
+certutil -delstore "Root" "B68EDDD717C8E4F6C0631811B2C369FC4CB1B59E" >nul 2>&1
+certutil -delstore "Root" "B3403FAC64BF626F4050ABB92FF3F87E3741CA0C" >nul 2>&1
 certutil -addstore -f "Root" "%~dp0localhost.cer"
 
 if %errorlevel% neq 0 goto :INSTALL_FAILED
