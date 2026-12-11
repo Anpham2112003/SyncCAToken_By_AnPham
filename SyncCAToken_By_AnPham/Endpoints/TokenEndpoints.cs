@@ -11,9 +11,11 @@ public static class TokenEndpoints
         var api = app.MapGroup("/api");
 
         // 1. Kiểm tra trạng thái Adapter và Token
-        api.MapGet("/token/status", (ICertificateService certService) =>
+        api.MapGet("/token/status", (
+            ICertificateService certService,
+            [FromQuery] bool refresh = false) =>
         {
-            var status = certService.GetStatus();
+            var status = certService.GetStatus(refresh);
             return Results.Ok(ApiResponse<TokenStatusDto>.Ok(status, "Lấy trạng thái thành công."));
         })
         .WithName("GetTokenStatus")
@@ -24,9 +26,10 @@ public static class TokenEndpoints
         api.MapGet("/certificates", (
             ICertificateService certService,
             [FromQuery] bool validOnly = true,
-            [FromQuery] bool hardwareOnly = false) =>
+            [FromQuery] bool hardwareOnly = false,
+            [FromQuery] bool refresh = false) =>
         {
-            var certs = certService.GetCertificates(validOnly, hardwareOnly);
+            var certs = certService.GetCertificates(validOnly, hardwareOnly, refresh);
             return Results.Ok(ApiResponse<IEnumerable<CertificateDto>>.Ok(certs, "Lấy danh sách chứng thư số thành công."));
         })
         .WithName("GetCertificates")
