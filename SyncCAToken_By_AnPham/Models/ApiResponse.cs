@@ -4,6 +4,7 @@ public class ApiResponse<T>
 {
     public bool Success { get; set; }
     public string? Message { get; set; }
+    public string? ErrorCode { get; set; }
     public T? Data { get; set; }
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 
@@ -14,9 +15,10 @@ public class ApiResponse<T>
         Message = message ?? "Success"
     };
 
-    public static ApiResponse<T> Fail(string message) => new()
+    public static ApiResponse<T> Fail(string message, string? errorCode = null) => new()
     {
         Success = false,
-        Message = message
+        Message = message,
+        ErrorCode = errorCode
     };
 }

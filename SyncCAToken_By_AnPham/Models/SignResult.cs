@@ -9,6 +9,7 @@ public class SignResult
     public string? Algorithm { get; set; }
     public DateTime SignedAt { get; set; } = DateTime.UtcNow;
     public string? Error { get; set; }
+    public string? ErrorCode { get; set; }
 }
 
 public class BatchItemSignature

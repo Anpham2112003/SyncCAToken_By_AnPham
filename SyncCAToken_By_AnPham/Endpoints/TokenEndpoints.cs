@@ -62,7 +62,7 @@ public static class TokenEndpoints
             var result = await signService.SignHashAsync(request);
             if (!result.Success)
             {
-                return Results.BadRequest(ApiResponse<SignResult>.Fail(result.Error ?? "Ký số thất bại."));
+                return Results.BadRequest(ApiResponse<SignResult>.Fail(result.Error ?? "Ký số thất bại.", result.ErrorCode));
             }
 
             return Results.Ok(ApiResponse<SignResult>.Ok(result, "Ký số thành công."));
@@ -82,7 +82,7 @@ public static class TokenEndpoints
             var result = await signService.SignDataAsync(request);
             if (!result.Success)
             {
-                return Results.BadRequest(ApiResponse<SignResult>.Fail(result.Error ?? "Ký số dữ liệu thất bại."));
+                return Results.BadRequest(ApiResponse<SignResult>.Fail(result.Error ?? "Ký số dữ liệu thất bại.", result.ErrorCode));
             }
 
             return Results.Ok(ApiResponse<SignResult>.Ok(result, "Ký số dữ liệu thành công."));

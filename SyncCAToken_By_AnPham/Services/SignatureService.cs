@@ -62,7 +62,7 @@ public class SignatureService : ISignatureService
                 }
 
                 // Thực hiện ký bằng RSA (99% USB Token tại VN dùng RSA 2048)
-                using var rsa = cert.GetRSAPrivateKey();
+                using var rsa = GetRsaPrivateKey(cert);
                 if (rsa != null)
                 {
                     signatureBytes = rsa.SignHash(hashBytes, hashAlgo, RSASignaturePadding.Pkcs1);
@@ -79,7 +79,7 @@ public class SignatureService : ISignatureService
                 }
 
                 // Hỗ trợ trường hợp chữ ký số thế hệ mới dùng ECDSA
-                using var ecdsa = cert.GetECDsaPrivateKey();
+                using var ecdsa = GetEcdsaPrivateKey(cert);
                 if (ecdsa != null)
                 {
                     signatureBytes = ecdsa.SignHash(hashBytes);
@@ -107,7 +107,8 @@ public class SignatureService : ISignatureService
                 return new SignResult
                 {
                     Success = false,
-                    Error = MapCryptographicError(ex)
+                    Error = MapCryptographicError(ex),
+                    ErrorCode = SigningErrors.From(ex).Code
                 };
             }
             catch (Exception ex)
@@ -116,7 +117,8 @@ public class SignatureService : ISignatureService
                 return new SignResult
                 {
                     Success = false,
-                    Error = $"Lỗi khi ký số: {ex.Message}"
+                    Error = SigningErrors.From(ex).Message,
+                    ErrorCode = SigningErrors.From(ex).Code
                 };
             }
             finally
@@ -248,6 +250,8 @@ public class SignatureService : ISignatureService
             // === GIAI ĐOẠN 2: THỰC THI NGUYÊN TỬ (ATOMIC SIGNING) ===
             var response = await Task.Run(() =>
             {
+                try
+                {
                 using var cert = _certificateService.FindCertificate(request.Thumbprint);
                 if (cert == null)
                 {
@@ -259,8 +263,8 @@ public class SignatureService : ISignatureService
                     return ApiResponse<BatchSignSuccessData>.Fail("Chứng thư số này không có Private Key để thực hiện ký số.");
                 }
 
-                using var rsa = cert.GetRSAPrivateKey();
-                using var ecdsa = cert.GetECDsaPrivateKey();
+                using var rsa = GetRsaPrivateKey(cert);
+                using var ecdsa = rsa == null ? GetEcdsaPrivateKey(cert) : null;
 
                 if (rsa == null && ecdsa == null)
                 {
@@ -301,7 +305,8 @@ public class SignatureService : ISignatureService
 
                             string errorDetail = MapCryptographicError(ex);
                             return ApiResponse<BatchSignSuccessData>.Fail(
-                                $"Ký batch thất bại tại tài liệu '{id}': {errorDetail}. Toàn bộ mẻ ký đã bị hủy bỏ."
+                                $"Ký batch thất bại tại tài liệu '{id}': {errorDetail}. Toàn bộ mẻ ký đã bị hủy bỏ.",
+                                SigningErrors.From(ex).Code
                             );
                         }
                         catch (Exception ex)
@@ -310,7 +315,8 @@ public class SignatureService : ISignatureService
                             signatureBuffer.Clear(); // Hủy bỏ toàn bộ buffer chữ ký
 
                             return ApiResponse<BatchSignSuccessData>.Fail(
-                                $"Ký batch thất bại tại tài liệu '{id}': {ex.Message}. Toàn bộ mẻ ký đã bị hủy bỏ."
+                                $"Ký batch thất bại tại tài liệu '{id}': {SigningErrors.From(ex).Message}. Toàn bộ mẻ ký đã bị hủy bỏ.",
+                                SigningErrors.From(ex).Code
                             );
                         }
                         finally
@@ -346,6 +352,13 @@ public class SignatureService : ISignatureService
                     {
                         signatureBuffer.Clear();
                     }
+                }
+                }
+                catch (Exception ex) when (ex is CryptographicException or OperationCanceledException)
+                {
+                    var failure = SigningErrors.From(ex);
+                    _logger.LogWarning(ex, "Không thể mở khóa ký USB Token: {ErrorCode}", failure.Code);
+                    return ApiResponse<BatchSignSuccessData>.Fail(failure.Message, failure.Code);
                 }
             });
 
@@ -501,36 +514,8 @@ public class SignatureService : ISignatureService
         return SHA256.HashData(data);
     }
 
-    private static string MapCryptographicError(CryptographicException ex)
-    {
-        string message = ex.Message.ToLowerInvariant();
-        int hresult = ex.HResult;
+    protected virtual RSA? GetRsaPrivateKey(X509Certificate2 certificate) => certificate.GetRSAPrivateKey();
+    protected virtual ECDsa? GetEcdsaPrivateKey(X509Certificate2 certificate) => certificate.GetECDsaPrivateKey();
 
-        // Các mã lỗi SmartCard / CryptoAPI thông dụng trên Windows
-        // 0x8010006E: SCARD_W_CANCELLED_BY_USER
-        // 0x8010006B: SCARD_W_WRONG_CHV (Sai PIN)
-        // 0x8010006C: SCARD_W_CHV_BLOCKED (Khóa PIN)
-        // 0x8010000C: SCARD_E_NO_SMARTCARD (Rút token)
-        if (hresult == unchecked((int)0x8010006E) || message.Contains("cancelled") || message.Contains("hủy"))
-        {
-            return "Người dùng đã hủy thao tác nhập mã PIN USB Token.";
-        }
-
-        if (hresult == unchecked((int)0x8010006B) || message.Contains("pin") || message.Contains("chv"))
-        {
-            return "Mã PIN USB Token không chính xác.";
-        }
-
-        if (hresult == unchecked((int)0x8010006C) || message.Contains("blocked"))
-        {
-            return "USB Token đã bị khóa PIN do nhập sai nhiều lần.";
-        }
-
-        if (hresult == unchecked((int)0x8010000C) || message.Contains("no smartcard") || message.Contains("smart card"))
-        {
-            return "Không tìm thấy USB Token. Vui lòng kiểm tra lại kết nối USB Token.";
-        }
-
-        return $"Lỗi chữ ký số: {ex.Message}";
-    }
+    private static string MapCryptographicError(CryptographicException ex) => SigningErrors.From(ex).Message;
 }
